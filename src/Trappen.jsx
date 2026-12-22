@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useGemt } from "./gem.js";
 import { TRIN, TEMANAVN } from "../netlify/functions/lib/trappe.mjs";
 
 /*
@@ -152,6 +153,35 @@ const OEVELSE = [
   { s: "Soliditetsgraden på 28 % er lav sammenlignet med branchens gennemsnit på 35 %.", svar: 3, hvorfor: "Målestokken er branchen – og den er sagt højt." },
 ];
 
+// Øvelsen, der afslutter hvert trin: fire sætninger, og spørgsmålet er kun, om
+// de hører til på det trin, der lige er lært. Den samlede øvelse kommer til sidst.
+const TRINOEVELSE = {
+  t1: [
+    { s: "Bruttomarginen faldt fra 42,0 % til 39,5 %, altså 2,5 procentpoint.", ja: true, hvorfor: "Tal for begge år, retning og størrelse." },
+    { s: "Bruttomarginen faldt, fordi råvarerne blev dyrere.", ja: false, hvorfor: "Ordet “fordi” afslører den: Her begynder forklaringen på trin 2." },
+    { s: "Omsætningen er steget pænt.", ja: false, hvorfor: "Hvor meget, og fra hvad? Uden tal er det en påstand." },
+    { s: "Den finansielle gearing var stort set uændret, 1,21 mod 1,20 året før.", ja: true, hvorfor: "At noget IKKE har flyttet sig, er også en konstatering." },
+  ],
+  t2: [
+    { s: "Debitordagene steg, fordi tilgodehavenderne voksede 25 %, mens omsætningen voksede 8 %.", ja: true, hvorfor: "Årsagen kan efterprøves i tallene." },
+    { s: "Debitordagene steg, fordi kunderne betaler senere.", ja: false, hvorfor: "Flere debitordage BETYDER, at kunderne betaler senere. Det er det samme sagt to gange." },
+    { s: "Hvorfor overskudsgraden faldt, undersøger jeg under indtjeningsevne.", ja: true, hvorfor: "At pege frem, hvor kæden fortsætter, er en god forklaring." },
+    { s: "Soliditetsgraden er lavere end branchens.", ja: false, hvorfor: "Det er en sammenligning med en målestok og hører til trin 3." },
+  ],
+  t3: [
+    { s: "En afkastningsgrad på 9 % er tilfredsstillende, fordi lånene kun koster 4 %.", ja: true, hvorfor: "Lånerenten er målestokken, og konklusionen er klar." },
+    { s: "En afkastningsgrad på 9 % er tilfredsstillende.", ja: false, hvorfor: "Samme tal og samme dom, men uden målestok. Så er det en mening." },
+    { s: "For en producent med store maskiner er en anlægsgrad på 60 % forventelig.", ja: true, hvorfor: "Forretningsmodellen er brugt som målestok." },
+    { s: "Anlægsgraden steg fra 52 % til 60 %.", ja: false, hvorfor: "Det er en konstatering på trin 1." },
+  ],
+  t4: [
+    { s: "Modellen bygger på hurtig omsætning, og den bliver langsommere. Ledelsen bør nedbringe lageret, før den åbner flere butikker.", ja: true, hvorfor: "Model, tal og en anbefaling, der følger af dem." },
+    { s: "Rentabiliteten faldt, soliditeten steg, og likviditeten var uændret.", ja: false, hvorfor: "Tre områder på række er en opremsning. Hvad betyder de tilsammen?" },
+    { s: "Ledelsen bør skære i omkostningerne.", ja: false, hvorfor: "En anbefaling uden begrundelse. Hvilke tal peger på omkostningerne?" },
+    { s: "Den høje avance bærer stadig modellen, men kun så længe kunderne betaler til tiden. Derfor bør kredittiden forkortes først.", ja: true, hvorfor: "Binder indtjening og kapitalbinding sammen og ender i en prioritering." },
+  ],
+};
+
 const svarNavn = n => (n === 0 ? "En påstand – intet trin" : `Trin ${n} – ${TRIN[n - 1].navn}`);
 
 function Trappe({ til }) {
@@ -198,6 +228,33 @@ function Markeret({ dele }) {
   );
 }
 
+function TrinOevelse({ id, navn, klar }) {
+  const [valg, setValg] = useState({});
+  const opg = TRINOEVELSE[id];
+  function svar(i, v) {
+    const ny = { ...valg, [i]: v };
+    setValg(ny);
+    if (Object.keys(ny).length === opg.length) klar(id);
+  }
+  return (
+    <div className="tp-oevelse">
+      <h4 className="tp-h4">Prøv selv: Er sætningen trin {TRIN.find(t => t.id === id).nr}, {navn.toLowerCase()}?</h4>
+      {opg.map((o, i) => {
+        const v = valg[i], svaret = v !== undefined;
+        return (
+          <div key={i} className={"tp-opg" + (svaret ? (v === o.ja ? " ok" : " fejl") : "")}>
+            <p className="s">“{o.s}”</p>
+            <div className="valg">{[true, false].map(b => (
+              <button key={String(b)} disabled={svaret} className={svaret && b === o.ja ? "rigtig" : svaret && b === v ? "forkert" : ""} onClick={() => svar(i, b)}>{b ? "Ja" : "Nej"}</button>
+            ))}</div>
+            {svaret && <p className="hvorfor"><b>{v === o.ja ? "Rigtigt. " : `Svaret er ${o.ja ? "ja" : "nej"}. `}</b>{o.hvorfor}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function Oevelse() {
   const [valg, setValg] = useState({});
   const rigtige = OEVELSE.filter((o, i) => valg[i] === o.svar).length;
@@ -236,15 +293,33 @@ function Oevelse() {
   );
 }
 
-export default function TrappenView({ tilAnalyse }) {
-  const til = id => document.getElementById("tp-" + id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+export default function TrappenView({ bruger, tilAnalyse }) {
+  // Siden er delt i fem korte dele. Kun én er fremme ad gangen.
+  const [nu, setNu] = useState(null);
+  const [klaret, setKlaret] = useGemt(bruger, "trappe", []);
+  const DELE = [...TRIN.map(t => t.id), "samlet"];
+  const til = id => { setNu(id); window.scrollTo({ top: 0 }); };
+  const klar = id => setKlaret(k => (k.includes(id) ? k : [...k, id]));
+  const naeste = DELE[DELE.indexOf(nu) + 1];
+  const Videre = () => (
+    <div className="ra-btnrow tp-videre">
+      {naeste && <button className="ra-btn accent" onClick={() => til(naeste)}>{naeste === "samlet" ? "Se hele vejen op" : `Videre til trin ${TRIN.find(t => t.id === naeste).nr}`}</button>}
+    </div>
+  );
 
   return (
     <div className="ra-fade tp">
       <TrappeStil />
 
+      {nu && (
+        <nav className="tp-nav" aria-label="Trappens dele">
+          <button onClick={() => til(null)}>Overblik</button>
+          {TRIN.map(t => <button key={t.id} aria-current={nu === t.id} onClick={() => til(t.id)}>{klaret.includes(t.id) ? "✓ " : ""}{t.nr}. {t.navn}</button>)}
+          <button aria-current={nu === "samlet"} onClick={() => til("samlet")}>Hele vejen op</button>
+        </nav>
+      )}
+      {!nu && (<>
       <section className="tp-hero">
-        <p className="ra-eyebrow">Fra tal til forretning</p>
         <h2>Formuleringstrappen</h2>
         <p className="lead">
           En regnskabsanalyse er ikke en liste af nøgletal. Den er et argument, der bygges op
@@ -259,8 +334,10 @@ export default function TrappenView({ tilAnalyse }) {
         <div><b>Hvert trin bygger på det forrige</b><p>En forklaring uden tal hænger i luften. En vurdering uden forklaring er en mening. Derfor tæller trappen nedefra.</p></div>
         <div><b>Trin 1–3 pr. område, trin 4 til sidst</b><p>De tre første trin skriver du for hvert af de fem analyseområder. Trin 4 hører til den samlede konklusion.</p></div>
       </section>
+      <button className="ra-btn accent" onClick={() => til("t1")}>Begynd med trin 1</button>
+      </>)}
 
-      {TRIN.map(t => {
+      {TRIN.filter(t => t.id === nu).map(t => {
         const c = INDHOLD[t.id];
         return (
           <section key={t.id} id={"tp-" + t.id} className={"tp-sektion tp-s" + t.nr}>
@@ -301,9 +378,9 @@ export default function TrappenView({ tilAnalyse }) {
               <div className="tp-boks">
                 <h4>Tre spørgsmål til forretningsmodellen</h4>
                 <div className="tp-tre">
-                  <div><span>1</span>Tjener virksomheden penge på <b>avance eller volumen</b>?</div>
-                  <div><span>2</span>Hvor er <b>kapitalen bundet</b> – i anlæg, lager eller tilgodehavender?</div>
-                  <div><span>3</span>Hvordan <b>betaler kunderne</b>, og hvor tunge er de faste omkostninger?</div>
+                  <div><span>1</span><p>Tjener virksomheden penge på <b>avance eller volumen</b>?</p></div>
+                  <div><span>2</span><p>Hvor er <b>kapitalen bundet</b> – i anlæg, lager eller tilgodehavender?</p></div>
+                  <div><span>3</span><p>Hvordan <b>betaler kunderne</b>, og hvor tunge er de faste omkostninger?</p></div>
                 </div>
                 <p className="lille">Svarene er de samme, som afslørede modellen i <i>Gæt forretningsmodellen</i>. Nu bruger du dem den anden vej: Hvad betyder årets tal for modellen?</p>
               </div>
@@ -322,13 +399,16 @@ export default function TrappenView({ tilAnalyse }) {
 
             <h4 className="tp-h4">Typiske faldgruber</h4>
             <ul className="tp-faldgruber">{c.faldgruber.map(id => <li key={id}>{TEMANAVN[id]}</li>)}</ul>
+
+            <TrinOevelse id={t.id} navn={t.navn} klar={klar} />
+            <Videre />
           </section>
         );
       })}
 
+      {nu === "samlet" && (<>
       <section className="tp-sektion tp-eksempel">
         <header><div>
-          <p className="ra-eyebrow">Hele vejen op – ét område</p>
           <h3>Et gennemgået eksempel</h3>
           <p className="spm">Rentabilitet for en tænkt virksomhed. Tallene er opdigtede og hører ikke til nogen af opgavens cases.</p>
         </div></header>
@@ -361,7 +441,6 @@ export default function TrappenView({ tilAnalyse }) {
 
       <section className="tp-sektion tp-oev">
         <header><div>
-          <p className="ra-eyebrow">Øv dig</p>
           <h3>Hvilket trin er sætningen?</h3>
           <p className="spm">Nogle sætninger er slet ikke et trin – de er påstande.</p>
         </div></header>
@@ -370,7 +449,6 @@ export default function TrappenView({ tilAnalyse }) {
 
       <section className="tp-sektion tp-feedback">
         <header><div>
-          <p className="ra-eyebrow">Når du får feedback</p>
           <h3>Sådan læses din trappe</h3>
         </div></header>
         <div className="tp-niveauer">
@@ -385,6 +463,7 @@ export default function TrappenView({ tilAnalyse }) {
         </p>
         {tilAnalyse && <button className="ra-btn accent" onClick={tilAnalyse}>Gå til analyseopgaven →</button>}
       </section>
+      </>)}
     </div>
   );
 }
@@ -394,6 +473,10 @@ const TrappeStil = () => (
     .tp { --t1: #C9D4E0; --t2: #8DA2B9; --t3: #4F6B8A; --t4: #1C2B3A; }
     .tp section { margin-bottom: 26px; }
     .tp-hero h2 { font-family: 'Fraunces', serif; font-weight: 800; font-size: clamp(30px, 6vw, 46px); margin: 6px 0 8px; color: var(--navy); letter-spacing: -0.01em; }
+    .tp-nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }
+    .tp-nav button { font: 600 14px 'Hanken Grotesk', sans-serif; padding: 10px 14px; border-radius: 8px; border: 1.5px solid var(--line); background: #fff; color: var(--slate); cursor: pointer; }
+    .tp-nav button[aria-current=true] { background: var(--navy); color: var(--cream); border-color: var(--navy); }
+    .tp-videre { margin-top: 22px; }
     .tp-hero .lead { color: var(--slate); font-size: 16px; line-height: 1.6; max-width: 62ch; margin: 0 0 22px; }
 
     .tp-trappe { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; align-items: end; }
@@ -402,7 +485,7 @@ const TrappeStil = () => (
     .tp-trin .nr { font-family: 'Fraunces', serif; font-size: 34px; font-weight: 800; line-height: 1; }
     .tp-trin .navn { font-family: 'Fraunces', serif; font-size: 18px; font-weight: 700; }
     .tp-trin .spm { font-size: 13px; line-height: 1.35; opacity: .9; }
-    .tp-trin .hvor { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; opacity: .75; margin-top: 6px; }
+    .tp-trin .hvor { font-size: 12px; font-weight: 700; opacity: .75; margin-top: 6px; }
     .tp-trin-1 { min-height: 150px; background: var(--t1); color: var(--navy); }
     .tp-trin-2 { min-height: 190px; background: var(--t2); color: var(--navy); }
     .tp-trin-3 { min-height: 230px; background: var(--t3); color: var(--cream); }
@@ -429,8 +512,8 @@ const TrappeStil = () => (
     .tp .formaal { font-size: 15px; line-height: 1.65; color: var(--ink); margin: 6px 0 14px; max-width: 70ch; }
     .tp-krav { background: var(--neutral); border-radius: 8px; padding: 11px 14px; font-size: 14px; line-height: 1.55; color: var(--ink); margin-bottom: 16px; }
     .tp-krav b { color: var(--navy); }
-    .tp-h4 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--slate); margin: 18px 0 8px; font-weight: 700; }
-    .tp-h4 em { font-style: italic; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--slate); opacity: .8; margin-left: 6px; }
+    .tp-h4 { font-size: 15px; color: var(--slate); margin: 18px 0 8px; font-weight: 700; }
+    .tp-h4 em { font-style: italic; font-weight: 500; color: var(--slate); opacity: .8; margin-left: 6px; }
 
     .tp-startere { display: flex; flex-wrap: wrap; gap: 8px; }
     .tp-startere span { font-size: 13.5px; background: #fff; border: 1.5px dashed var(--t2); border-radius: 8px; padding: 7px 11px; color: var(--navy); }
@@ -440,7 +523,7 @@ const TrappeStil = () => (
     .tp-sammenlign > div { border-radius: 10px; padding: 14px 16px; position: relative; }
     .tp-sammenlign .svag { background: var(--err-bg); }
     .tp-sammenlign .staerk { background: var(--ok-bg); }
-    .tp-sammenlign .lbl { font-size: 10.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; }
+    .tp-sammenlign .lbl { font-size: 12px; font-weight: 800; }
     .tp-sammenlign .svag .lbl { color: var(--err); } .tp-sammenlign .staerk .lbl { color: var(--ok); }
     .tp-sammenlign p { margin: 6px 0 8px; font-size: 14.5px; line-height: 1.55; color: var(--ink); font-style: italic; }
     .tp-sammenlign small { font-size: 12.5px; color: var(--slate); line-height: 1.45; display: block; }
@@ -448,7 +531,7 @@ const TrappeStil = () => (
 
     .tp-faldgruber { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
     .tp-faldgruber li { font-size: 13px; background: var(--neutral); border-radius: 6px; padding: 5px 10px; color: var(--navy); }
-    .tp-faldgruber li::before { content: "⚠ "; color: var(--gold); }
+    .tp-faldgruber li::before { content: ""; }
 
     .tp-boks { border: 1.5px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 0 0 6px; background: #FDFCFA; }
     .tp-boks h4 { font-family: 'Fraunces', serif; font-size: 17px; margin: 0 0 6px; color: var(--navy); }
@@ -456,12 +539,13 @@ const TrappeStil = () => (
     .tp .lille { font-size: 13px; color: var(--slate); line-height: 1.55; margin: 12px 0 0; }
 
     .tp-kaede { display: grid; gap: 10px; }
+    .tp-kaede > div > div { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
     .tp-kaede b { display: block; font-family: 'Fraunces', serif; font-size: 15.5px; color: var(--navy); }
     .tp-kaede span { font-size: 12.5px; color: var(--slate); }
     .tp-kaede i { display: block; font-size: 12px; color: var(--burgundy); font-style: normal; font-weight: 700; margin-bottom: 2px; }
     .tp-kaede .top { justify-self: center; text-align: center; background: var(--navy); border-radius: 10px; padding: 10px 22px; }
     .tp-kaede .top b { color: var(--cream); } .tp-kaede .top span { color: #E8C872; font-size: 13px; }
-    .tp-kaede .grene, .tp-kaede .bund { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; position: relative; }
+    .tp-kaede .grene, .tp-kaede .bund { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; position: relative; }
     .tp-kaede .grene > div { background: #fff; border: 1.5px solid var(--t3); border-radius: 10px; padding: 10px 12px; text-align: center; position: relative; }
     .tp-kaede .grene > div::before { content: ""; position: absolute; top: -11px; left: 50%; width: 2px; height: 10px; background: var(--t3); }
     .tp-kaede .bund > div { background: var(--neutral); border-radius: 10px; padding: 9px 12px; text-align: center; }
@@ -473,7 +557,7 @@ const TrappeStil = () => (
 
     .tp-tre { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
     .tp-tre div { background: #fff; border: 1.5px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.5; color: var(--ink); display: flex; gap: 10px; align-items: flex-start; }
-    .tp-tre span { flex: 0 0 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #fff; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
+    .tp-tre div p { margin: 0; } .tp-tre div > span { flex: 0 0 24px; height: 24px; border-radius: 50%; background: var(--gold); color: #fff; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; }
 
     .tp-eks-tabel { border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; max-width: 520px; margin: 4px 0 14px; }
     .tp-forklaring { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 12.5px; }
@@ -494,7 +578,7 @@ const TrappeStil = () => (
     .tp-opg.ok { border-color: var(--ok); } .tp-opg.fejl { border-color: var(--err); }
     .tp-opg .s { margin: 0 0 10px; font-size: 14.5px; line-height: 1.5; color: var(--ink); font-style: italic; }
     .tp-opg .valg { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tp-opg .valg button { font-family: inherit; font-size: 13px; font-weight: 600; border: 1.5px solid var(--line); background: #fff; color: var(--navy); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+    .tp-opg .valg button { font-family: inherit; font-size: 13px; font-weight: 600; border: 1.5px solid var(--line); background: #fff; color: var(--navy); border-radius: 7px; padding: 10px 16px; cursor: pointer; }
     .tp-opg .valg button:hover:not(:disabled) { border-color: var(--navy); }
     .tp-opg .valg button:disabled { cursor: default; opacity: .55; }
     .tp-opg .valg button.rigtig { opacity: 1; background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }

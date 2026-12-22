@@ -15,13 +15,13 @@ export function Uddybning({ n, aabn }) {
           <h5 className="ng-h">Hvad måler det?</h5>
           <p className="ng-p">{u.forklaring}</p>
           <div className="ng-hl">
-            <div><b>▲ Et højt tal</b><p>{u.hoej}</p></div>
-            <div><b>▼ Et lavt tal</b><p>{u.lav}</p></div>
+            <div><b>Et højt tal</b><p>{u.hoej}</p></div>
+            <div><b>Et lavt tal</b><p>{u.lav}</p></div>
           </div>
           <h5 className="ng-h">Hvorfor er det vigtigt?</h5>
           <p className="ng-p">{u.vigtigt}</p>
           {u.model && <div className="ng-model"><b>Forretningsmodellen</b><p>{u.model}</p></div>}
-          <div className="ng-fald"><b>⚠ Typisk faldgrube</b><p>{u.faldgrube}</p></div>
+          <div className="ng-fald"><b>Typisk faldgrube</b><p>{u.faldgrube}</p></div>
           <div className="ng-rel">
             <span>Hænger sammen med</span>
             {u.relateret.map((id) => {

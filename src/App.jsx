@@ -57,7 +57,7 @@ function LoginView({ onLogin }) {
         {venter ? <><span className="ra-spinner" />Logger ind…</> : "Log ind"}
       </button>
       {fejl && <div className="ra-err">{fejl}</div>}
-      <p className="ra-login-underviser">Underviser? <a href="/underviser">Log ind på underviserens side →</a></p>
+      <p className="ra-login-underviser">Underviser? <a href="/underviser">Log ind på underviserens side</a></p>
       <p className="ra-login-note">
         Din underviser kan se, hvor aktiv du er, og hvor langt op ad formuleringstrappen
         du er nået på hvert område – men ikke det, du skriver. Teksterne bruges kun til
@@ -93,6 +93,12 @@ export default function App() {
     if (!noteret.has(sted.fane)) { noteret.add(sted.fane); noter("fane", sted.fane); }
   }, [bruger, sted.fane]);
 
+  // På en telefon ruller fanerne sidelæns. Den valgte skal kunne ses.
+  useEffect(() => {
+    const a = document.querySelector(".ra-hoved nav a[aria-current]");
+    if (a) a.parentElement.scrollLeft = a.offsetLeft - 60;
+  }, [bruger, sted.fane]);
+
   const gaaTil = useCallback((fane, under, caseId) => {
     if (caseId) {
       const u = hent(bruger, "udkast");
@@ -113,7 +119,7 @@ export default function App() {
       <header className="ra-hoved">
         <div>
           <a href="#start" className="ra-logo">Regnskabsanalyse</a>
-          {bruger && <span className="ra-bruger"><span>{bruger.navn}{bruger.hold ? `, ${bruger.hold}` : ""}</span><button className="ra-link" onClick={logUd}>Log ud</button></span>}
+          {bruger && <span className="ra-bruger"><span>{bruger.navn}{bruger.hold && <span className="hold">, {bruger.hold}</span>}</span><button className="ra-link" onClick={logUd}>Log ud</button></span>}
         </div>
         {bruger && (
           <nav aria-label="Sider">

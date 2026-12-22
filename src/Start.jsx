@@ -56,7 +56,7 @@ export default function StartView({ bruger, gaaTil }) {
                 <span className="niv">{c.niveau}</span><b>{c.navn}</b><span className="b">{c.branche}</span>
                 <span className="omr">{s.map(({ k, v, skrevet }) => (
                   <span key={k} style={{ "--o": GRUPPER[k].farve }} className={skrevet ? "skrevet" : ""}>
-                    {GRUPPER[k].navn.split(" ")[0].replace("analyse", "")}{v && <Trappe niveau={trinNiveau(v.bedste)} paaVej={paaVej(v.bedste)} />}
+                    {GRUPPER[k].navn.split(" ")[0].replace("sanalyse", "")}{v && <Trappe niveau={trinNiveau(v.bedste)} paaVej={paaVej(v.bedste)} />}
                   </span>))}</span>
               </button>
             );

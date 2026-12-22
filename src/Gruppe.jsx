@@ -1,30 +1,13 @@
 import React, { useState } from "react";
 import { GRUPPER, omraaderI } from "./data.js";
 import { useGemt } from "./gem.js";
+import { pak, pakUd } from "./gruppekode.js";
 
 /*
   Gruppearbejde uden server: teksterne gemmes aldrig hos os, så gruppen deler
   dem ved at sende hinanden en tekstkode (Teams, mail, besked). Koden indeholder
   kun de afsnit, den studerende selv har fået tildelt.
 */
-const START = "RA1:";
-export function pak(data) {
-  const b = new TextEncoder().encode(JSON.stringify(data));
-  let s = "";
-  b.forEach((x) => { s += String.fromCharCode(x); });
-  return START + btoa(s);
-}
-export function pakUd(kode) {
-  const ren = String(kode).replace(/\s+/g, "");
-  const i = ren.indexOf(START);
-  if (i === -1) return null;
-  try {
-    const bytes = Uint8Array.from(atob(ren.slice(i + START.length)), (c) => c.charCodeAt(0));
-    const d = JSON.parse(new TextDecoder().decode(bytes));
-    return d && typeof d.afsnit === "object" && d.afsnit ? d : null;
-  } catch { return null; }
-}
-
 export default function Gruppe({ c, bruger, svar, setSvar }) {
   const [g, setG] = useGemt(bruger, "gruppe", {});
   const [kode, setKode] = useState("");

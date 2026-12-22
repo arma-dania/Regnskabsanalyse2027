@@ -47,7 +47,7 @@ export const TRIN = [
     navn: "Forretningsmodellen",
     spoergsmaal: "Hvad betyder det for måden, virksomheden tjener penge på – og hvad skal ledelsen gøre?",
     hjaelp:
-      "Bind de fem områder sammen og hold dem op mod forretningsmodellen: holder modellen, presses den, eller er den ved at skifte? Slut med en anbefaling, der følger af tallene.",
+      "Bind områderne sammen og hold dem op mod forretningsmodellen: holder modellen, presses den, eller er den ved at skifte? Slut med en anbefaling, der følger af tallene.",
     krav:
       "Trinnet er nået, når konklusionen siger noget om forretningsmodellens holdbarhed og ender i en anbefaling, der følger af de tal, der er analyseret.",
   },
@@ -275,7 +275,7 @@ Det er her – og ikke i de enkelte områder – at årsagskæderne på tværs s
 
 Giv formativ feedback på dansk. Ingen karakter. Brug præcis denne form:
 
-Hænger det sammen på tværs: <nået/delvist/mangler> – <binder konklusionen de fem områder til ét billede, eller er den fem løsrevne afsnit? peg på modsætninger, der ikke er forklaret>
+Hænger det sammen på tværs: <nået/delvist/mangler> – <binder konklusionen områderne til ét billede, eller er den løsrevne afsnit? peg på modsætninger, der ikke er forklaret>
 Trin 4 – Forretningsmodellen: <nået/delvist/mangler> – <siger konklusionen noget om forretningsmodellens holdbarhed, og ender den i en anbefaling, der følger af tallene?>
 Ledelsens forklaring: <kun hvis der står en ledelsesberetning ovenfor – holder den studerende ledelsens fortælling kritisk op mod tallene?>
 Næste skridt: <ét konkret forslag>

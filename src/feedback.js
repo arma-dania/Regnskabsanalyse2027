@@ -22,5 +22,6 @@ export function delFeedback(tekst) {
   if (!ud.t1 || !ud.t2 || !ud.t3) return null;
   // Niveauet vises som mærke ved trinnet og gentages ikke i teksten.
   for (const id of ["t1", "t2", "t3"]) ud[id] = ud[id].replace(/^(nået|delvist|mangler)\b\**\s*[–—:.-]*\s*/i, "");
-  return ud;
+  const stort = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  return Object.fromEntries(Object.entries(ud).map(([k, v]) => [k, stort(v)]));
 }
