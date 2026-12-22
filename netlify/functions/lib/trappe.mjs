@@ -8,6 +8,8 @@
 // flere: vurderingen er en models skøn over fagligt ræsonnement på dansk, og
 // en finere skala ville love en præcision, der ikke er der.
 
+import { aiRegnskabStruktur, beregnAnalyse, byggRegnskab } from "./regnskab.mjs";
+
 export const TRIN = [
   {
     id: "t1",
@@ -45,7 +47,7 @@ export const TRIN = [
     navn: "Forretningsmodellen",
     spoergsmaal: "Hvad betyder det for måden, virksomheden tjener penge på – og hvad skal ledelsen gøre?",
     hjaelp:
-      "Bind de fem områder sammen og hold dem op mod forretningsmodellen: holder modellen, presses den, eller er den ved at skifte? Slut med en anbefaling, der følger af tallene.",
+      "Bind områderne sammen og hold dem op mod forretningsmodellen: holder modellen, presses den, eller er den ved at skifte? Slut med en anbefaling, der følger af tallene.",
     krav:
       "Trinnet er nået, når konklusionen siger noget om forretningsmodellens holdbarhed og ender i en anbefaling, der følger af de tal, der er analyseret.",
   },
@@ -100,26 +102,10 @@ export const OMRAADER = [
 
 export const findOmraade = id => OMRAADER.find(o => o.id === id) ?? null;
 
-// De nøgletal, et AI-genereret sæt skal indeholde pr. område. Navnene er de
-// samme som i de faste cases, så tabellerne ser ens ud.
-export const NOEGLETAL_PR_OMRAADE = {
-  rentabilitet: ["Afkastningsgrad", "Overskudsgrad", "Aktivernes omsætningshastighed", "Egenkapitalens forrentning", "Fremmedkapitalens forrentning", "Finansiel gearing"],
-  indtjeningsevne: ["Bruttomargin", "Indekstal – omsætning (2024=100)", "Indekstal – primært resultat (2024=100)", "Driftsmæssig gearing", "Kapacitetsgrad", "Nulpunktsomsætning (1.000 kr.)", "Sikkerhedsmargin"],
-  kapital: ["Anlægsaktivernes omsætningshastighed", "Immaterielle anlægsaktivers oms.hastighed", "Materielle omsætningshastighed", "Varelagerets omsætningshastighed", "Varedebitorernes oms.hastighed", "Varekreditorernes oms.hastighed", "Pengestrøm fra primær drift / omsætning"],
-  soliditet: ["Soliditetsgrad", "Anlægsgrad", "Kapitalbindingsgrad", "Likviditetsgrad I (ekskl. varelager)", "Likviditetsgrad II (inkl. varelager)"],
-  boers: ["Resultat pr. aktie", "P/E-værdien", "Indre værdi pr. aktie", "Kurs/Indre værdi"],
-};
-
-export const nytSaetStruktur = () =>
-  OMRAADER.map(o =>
-    `  "${o.id}": [\n` +
-    NOEGLETAL_PR_OMRAADE[o.id].map(n => `    {"n":"${n}","a":"<2024>","b":"<2025>","udv":"<kort udvikling>"}`).join(",\n") +
-    `\n  ]`
-  ).join(",\n");
-
-// Læser modellens bud på et nyt sæt og afviser det, hvis et område mangler.
-// Et halvt sæt er værre end intet: den studerende ville sidde med tomme
-// tabeller og ikke vide hvorfor.
+// Læser modellens bud på et nyt sæt. Modellen leverer kun regnskabsposterne;
+// summer og nøgletal regnes i regnskab.mjs, så de altid stemmer. Kan posterne
+// ikke blive til et muligt regnskab, afvises sættet: et halvt sæt er værre end
+// intet, fordi den studerende ikke kan vide, hvad der er galt.
 export function tolkNytSaet(raatekst) {
   const tekst = String(raatekst ?? "").replace(/```json/gi, "").replace(/```/g, "").trim();
   const start = tekst.indexOf("{");
@@ -131,7 +117,8 @@ export function tolkNytSaet(raatekst) {
   } catch {
     return null;
   }
-  if (!obj?.analyse || !OMRAADER.every(o => Array.isArray(obj.analyse[o.id]) && obj.analyse[o.id].length)) return null;
+  const regnskab = byggRegnskab(obj?.regnskab);
+  if (!regnskab) return null;
   const felt = (v, maks) => String(v ?? "").trim().slice(0, maks);
   return {
     id: "ai",
@@ -141,16 +128,8 @@ export function tolkNytSaet(raatekst) {
     beskrivelse: felt(obj.beskrivelse, 400),
     forretningsmodel: felt(obj.forretningsmodel, 1200),
     ledelsesberetning: felt(obj.ledelsesberetning, 4000),
-    analyse: Object.fromEntries(
-      OMRAADER.map(o => [
-        o.id,
-        {
-          noegletal: obj.analyse[o.id].slice(0, 12).map(x => ({
-            n: felt(x?.n, 80), a: felt(x?.a, 30), b: felt(x?.b, 30), udv: felt(x?.udv, 40),
-          })),
-        },
-      ])
-    ),
+    regnskab,
+    analyse: beregnAnalyse(regnskab),
   };
 }
 
@@ -211,6 +190,10 @@ const noegletalTekst = noegletal =>
 const modelBlok = fm =>
   fm ? `\n\nVirksomhedens forretningsmodel (sådan tjener den sine penge):\n${skaer(fm, 1200)}` : "";
 
+// Forbehold, der hører til en case – fx at overskudsgraden er regnet på
+// bruttofortjenesten, fordi selskabet ikke oplyser sin omsætning.
+const noteBlok = n => (n ? `\n\nOm tallene i denne case (skal respekteres i feedbacken):\n${skaer(n, 800)}` : "");
+
 const beretningBlok = b =>
   b
     ? `\n\nUddrag af ledelsesberetningen (ledelsens egen forklaring på udviklingen):\n"""\n${skaer(b, 4000)}\n"""`
@@ -221,7 +204,7 @@ const temaListe = () => TEMAER.map(t => `  "${t.id}" = ${t.navn}`).join("\n");
 // Feedback på ét analyseområde, trin for trin. Hvert trin vurderes på sine
 // egne betingelser: en konstatering skal ikke have kritik for at mangle en
 // forklaring, når forklaringen hører til næste trin.
-export function feedbackPrompt({ omraade, virksomhed, branche, forretningsmodel, beretning, noegletal, trin }) {
+export function feedbackPrompt({ omraade, virksomhed, branche, forretningsmodel, note, beretning, noegletal, trin }) {
   const trinTekst = OMRAADETRIN.map(id => {
     const t = findTrin(id);
     const svar = skaer(trin?.[id], MAKS_TRINTEGN);
@@ -233,7 +216,7 @@ export function feedbackPrompt({ omraade, virksomhed, branche, forretningsmodel,
 ${DATAVARSEL}
 
 Nøgletal for området (2024 → 2025):
-${noegletalTekst(noegletal)}${modelBlok(forretningsmodel)}${beretningBlok(beretning)}
+${noegletalTekst(noegletal)}${modelBlok(forretningsmodel)}${noteBlok(note)}${beretningBlok(beretning)}
 
 Områdets grænser. Den studerende arbejder i ét af fem analyseområder og har KUN fået nøgletallene ovenfor for dette område. ${omraade.sammenhaeng}
 - Kræv aldrig nøgletal fra et andet område – heller ikke hvis de nævnes i ledelsesberetningen eller kan regnes ud af regnskabet. Bruger den studerende dem selv, er det fint, men det er ikke en betingelse for noget niveau.
@@ -255,9 +238,10 @@ Giv formativ feedback på dansk. Ingen karakter. Vurder HVERT trin på sine egne
 Trin 1 – Konstatering: <nået/delvist/mangler> – <din bemærkning>
 Trin 2 – Forklaring: <nået/delvist/mangler> – <din bemærkning>
 Trin 3 – Vurdering: <nået/delvist/mangler> – <din bemærkning>
+Spørgsmål til dig: <ét åbent spørgsmål, som den studerende selv kan besvare ud fra tallene, og som peger mod det næste skridt uden at røbe det>
 Næste skridt: <ét konkret forslag, der flytter den studerende ét trin op>
 
-Skriv højst 180 ord i alt.
+Den studerende svarer på spørgsmålet, før forslaget vises. Røb derfor ikke svaret i bemærkningerne til trinnene eller i selve spørgsmålet. Skriv højst 200 ord i alt.
 
 Afslut derefter med en linje, der kun indeholder ${MARKOER}, og derefter én linje gyldig JSON – ingen markdown-fences – i præcis denne form:
 {"t1":"naaet|delvist|mangler","t2":"naaet|delvist|mangler","t3":"naaet|delvist|mangler","temaer":["<id>"]}
@@ -268,12 +252,12 @@ ${temaListe()}`;
 
 // Feedback på den samlede konklusion. Her ligger trin 4, og her vurderes også,
 // om de fem områder er bundet sammen til ét billede.
-export function konklusionPrompt({ virksomhed, branche, forretningsmodel, beretning, omraadetekster, konklusion }) {
+export function konklusionPrompt({ virksomhed, branche, forretningsmodel, note, beretning, omraadetekster, konklusion }) {
   const t4 = findTrin("t4");
   return `Du er en erfaren og venlig underviser i regnskabsanalyse på markedsføringsøkonomuddannelsen (AK). En studerende har analyseret de fem områder for virksomheden ${virksomhed}${branche ? ` (${branche})` : ""} og skal nu skrive den SAMLEDE KONKLUSION.
 
 ${DATAVARSEL}
-${modelBlok(forretningsmodel)}${beretningBlok(beretning)}
+${modelBlok(forretningsmodel)}${noteBlok(note)}${beretningBlok(beretning)}
 
 Det, den studerende har skrevet pr. område (trin 1-3):
 <<<
@@ -291,7 +275,7 @@ Det er her – og ikke i de enkelte områder – at årsagskæderne på tværs s
 
 Giv formativ feedback på dansk. Ingen karakter. Brug præcis denne form:
 
-Hænger det sammen på tværs: <nået/delvist/mangler> – <binder konklusionen de fem områder til ét billede, eller er den fem løsrevne afsnit? peg på modsætninger, der ikke er forklaret>
+Hænger det sammen på tværs: <nået/delvist/mangler> – <binder konklusionen områderne til ét billede, eller er den løsrevne afsnit? peg på modsætninger, der ikke er forklaret>
 Trin 4 – Forretningsmodellen: <nået/delvist/mangler> – <siger konklusionen noget om forretningsmodellens holdbarhed, og ender den i en anbefaling, der følger af tallene?>
 Ledelsens forklaring: <kun hvis der står en ledelsesberetning ovenfor – holder den studerende ledelsens fortælling kritisk op mod tallene?>
 Næste skridt: <ét konkret forslag>
@@ -307,10 +291,10 @@ ${temaListe()}`;
 
 // Vejledende besvarelse. Den er bygget op efter trappen, så den viser trinnene
 // i praksis i stedet for blot at være et velskrevet afsnit.
-export function vejledendePrompt({ omraade, virksomhed, forretningsmodel, beretning, noegletal }) {
+export function vejledendePrompt({ omraade, virksomhed, forretningsmodel, note, beretning, noegletal }) {
   return `Skriv en kort, eksemplarisk besvarelse på dansk af analyseområdet "${omraade.navn}" for virksomheden ${virksomhed}, ud fra disse nøgletal (2024 → 2025):
 
-${noegletalTekst(noegletal)}${modelBlok(forretningsmodel)}${beretningBlok(beretning)}
+${noegletalTekst(noegletal)}${modelBlok(forretningsmodel)}${noteBlok(note)}${beretningBlok(beretning)}
 
 Områdets grænser: ${omraade.sammenhaeng} Brug kun områdets egne nøgletal. Fortsætter en årsag i et andet område, så skriv en henvisning ("det undersøger jeg under …") i stedet for at hente det andet områdes tal ind.
 
@@ -325,23 +309,27 @@ Skriv som en dygtig studerende, ikke som en lærebog. Ingen overskrifter ud over
 
 // Nyt datasæt. Forretningsmodellen er et krav og ikke en tilføjelse: uden den
 // kan trin 4 ikke skrives, og så er sættet ikke brugbart til trappen.
-export function nytSaetPrompt(struktur) {
-  return `Opfind en realistisk dansk SMV og lav et sæt regnskabsnøgletal til en undervisningsøvelse i regnskabsanalyse. Returnér KUN gyldig JSON (ingen markdown-fences, ingen forklaring) i præcis denne struktur:
+export function nytSaetPrompt() {
+  return `Opfind en realistisk dansk SMV og lav et regnskab for to år til en undervisningsøvelse i regnskabsanalyse. Returnér KUN gyldig JSON (ingen markdown-fences, ingen forklaring) i præcis denne struktur:
 {
- "navn": "<virksomhedsnavn A/S eller ApS>",
- "branche": "<kort branche>",
- "beskrivelse": "<1-2 sætninger om virksomhedens situation>",
- "forretningsmodel": "<3-5 sætninger: hvordan tjener virksomheden sine penge? avance eller volumen? hvor sidder kapitalen bundet? betaler kunderne kontant eller på kredit? hvor stor en del af omkostningerne er kapacitetsomkostninger?>",
- "ledelsesberetning": "<2-3 korte afsnit ledelsesberetning, adskilt med \\n\\n>",
- "analyse": {
-${struktur}
- }
+  "navn": "<opdigtet virksomhedsnavn A/S eller ApS>",
+  "branche": "<kort branche>",
+  "beskrivelse": "<1-2 sætninger om virksomhedens situation, uden at røbe analysen>",
+  "forretningsmodel": "<3-5 sætninger: hvordan tjener virksomheden sine penge? avance eller volumen? hvor sidder kapitalen bundet? betaler kunderne kontant eller på kredit? hvor stor en del af omkostningerne er kapacitetsomkostninger?>",
+  "ledelsesberetning": "<2-3 korte afsnit ledelsesberetning, adskilt med \\n\\n>",
+  "regnskab": ${aiRegnskabStruktur()}
 }
-Krav: 'a' = 2024, 'b' = 2025. Brug dansk talformat (komma som decimal, "%", "kr.", samt "(NN dage)" for omsætningshastigheder på lager/debitorer/kreditorer; indekstal har a="100"). Tallene skal være indbyrdes konsistente og fortælle ÉN sammenhængende historie på tværs af alle fem områder.
+Alle beløb er hele tal i 1.000 kr. uden tusindtalspunktum, bortset fra "kurs" (kr. pr. aktie) og "antal_aktier" (stk.). Du skal IKKE regne summer eller nøgletal ud – det gør programmet. Alle tal skal være positive; kun pengestrømmen må være negativ.
 
-Forretningsmodellen og nøgletallene skal passe til hinanden: en volumenforretning har lav bruttomargin og høj omsætningshastighed, en kapitaltung producent har høj anlægsgrad og lav omsætningshastighed, en kontantforretning har næsten ingen debitordage. Det er koblingen mellem model og tal, de studerende skal kunne se – derfor må den ikke være tilfældig.
+Disse uligheder skal holde i BEGGE år:
+- omsaetning > vareforbrug + kapacitetsomkostninger + renter (virksomheden har overskud)
+- egenkapital + langfristet + leverandoergaeld < immaterielle + materielle + varelager + debitorer + likvider (resten er anden kortfristet gæld)
+- egenkapital_2023 < aktiver_2023
+Egenkapitalen skal ændre sig med årets resultat efter 22 % skat minus eventuelt udbytte, og 2023-tallene skal ligge tæt på 2024.
 
-Udfyld ALLE nøgletal i strukturen, og hold 'udv' kort (fx "↑ 2,0 pct.point" eller "↓ faldende"). Ledelsesberetningen skal være skrevet i ledelsens egen, lidt positive stemme og forklare udviklingen – men den må gerne fremhæve det positive og være tilbageholdende med svaghederne (fx undlade at nævne svag likviditet), så de studerende kan øve sig i kritisk at holde beretningen op mod nøgletallene.`;
+Tallene skal fortælle ÉN sammenhængende historie med mindst én modsætning, den studerende skal forklare (fx voksende omsætning, men faldende afkastningsgrad). Forretningsmodellen og tallene skal passe til hinanden: en volumenforretning har lav bruttomargin og lille balance i forhold til omsætningen, en kapitaltung producent har store anlægsaktiver, en kontantforretning har næsten ingen debitorer. Det er koblingen mellem model og tal, de studerende skal kunne se.
+
+Ledelsesberetningen skal være skrevet i ledelsens egen, lidt positive stemme og forklare udviklingen – men den må gerne være tilbageholdende med svaghederne (fx undlade at nævne svag likviditet), så de studerende kan øve sig i at holde den op mod tallene. Nævn kun tal i beretningen, som stemmer med regnskabet.`;
 }
 
 /* ---------------------- Tolkning af modellens svar ---------------------- */

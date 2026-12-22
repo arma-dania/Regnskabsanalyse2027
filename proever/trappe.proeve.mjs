@@ -82,9 +82,16 @@ test("et tema er først et mønster ved to studerende", () => {
   assert.equal(h.temaer[0].studerende, 2);
 });
 
-test("et nyt AI-sæt uden alle fem områder afvises", () => {
-  const fire = Object.fromEntries(trappe.OMRAADER.slice(0, 4).map(o => [o.id, [{ n: "a", a: "1", b: "2", udv: "↑" }]]));
-  assert.equal(trappe.tolkNytSaet(JSON.stringify({ navn: "X", analyse: fire })), null);
+test("et nyt AI-sæt uden et brugbart regnskab afvises", () => {
+  assert.equal(trappe.tolkNytSaet(JSON.stringify({ navn: "X", regnskab: { omsaetning: [1, 2] } })), null);
+  assert.equal(trappe.tolkNytSaet("ikke json"), null);
+});
+
+test("feedbacken stiller et spørgsmål før sit forslag og får casens forbehold med", () => {
+  const omraade = trappe.findOmraade("rentabilitet");
+  const p = trappe.feedbackPrompt({ omraade, virksomhed: "X", noegletal: [], note: "Regnet på bruttofortjenesten.", trin: { t1: "a" } });
+  assert.ok(p.indexOf("Spørgsmål til dig:") < p.indexOf("Næste skridt:"));
+  assert.ok(p.includes("Regnet på bruttofortjenesten."));
 });
 
 test("hvert område ved, hvor dets årsagskæder fortsætter", () => {

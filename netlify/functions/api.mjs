@@ -9,6 +9,7 @@ import { json, fejl, krop, klientIp, ruter } from "./lib/svar.mjs";
 import * as auth from "./lib/auth.mjs";
 import * as lager from "./lib/lager.mjs";
 import * as trappe from "./lib/trappe.mjs";
+import { findSpoergsmaal } from "./lib/afstemninger.mjs";
 import { spoerg, ClaudeFejl } from "./lib/claude.mjs";
 
 const MAKS_LOGINFORSOEG = 10;
@@ -19,7 +20,7 @@ const LOGIN_VINDUE_MS = 10 * 60e3;
 // regningen op.
 const MAKS_AI_KALD_PR_TIME = 60;
 
-const GYLDIGE_CASES = new Set(["let", "mellem", "svaer", "ai"]);
+const GYLDIGE_CASES = new Set(["let", "mellem", "svaer", "dbd", "ai"]);
 
 // Pakker session og stamdata ud, så hver handler ikke skal hente det samme.
 async function medSession(req, handler) {
@@ -63,6 +64,7 @@ function caseKontekst(b) {
     virksomhed: String(b?.virksomhed ?? "").slice(0, 80),
     branche: String(b?.branche ?? "").slice(0, 80),
     forretningsmodel: String(b?.forretningsmodel ?? ""),
+    note: String(b?.note ?? ""),
     beretning: String(b?.beretning ?? ""),
   };
 }
@@ -210,7 +212,7 @@ const konklusion = req =>
 /* ---------- Nyt datasæt ---------- */
 const nytSaet = req =>
   medClaude(req, async ({ session }) => {
-    const raa = await spoerg(trappe.nytSaetPrompt(trappe.nytSaetStruktur()), { maxTokens: 8000 });
+    const raa = await spoerg(trappe.nytSaetPrompt(), { maxTokens: 8000 });
     const saet = trappe.tolkNytSaet(raa);
     if (!saet) return fejl("Kunne ikke lave et nyt sæt lige nu. Prøv igen.", 502);
     await stille(() => lager.noterHaendelse(session.holdId, { studId: session.studId, type: "nyt-saet" }));
@@ -220,7 +222,7 @@ const nytSaet = req =>
 /* ---------- Hændelser fra klienten ---------- */
 // Kun en lukket liste, så klienten ikke kan fylde overblikket med opdigtede
 // hændelsestyper.
-const TILLADTE_HAENDELSER = new Set(["fane", "rapport", "tips", "model-vist"]);
+const TILLADTE_HAENDELSER = new Set(["fane", "rapport", "tips", "model-vist", "simulering", "find-fejl", "esg"]);
 
 const haendelse = req =>
   medSession(req, async ({ session }) => {
@@ -234,6 +236,36 @@ const haendelse = req =>
     return json({ ok: true });
   });
 
+/* ---------- Afstemning i klassen ---------- */
+// Underviseren styrer runden fra storskærmen. Den studerende ser spørgsmålet og
+// sit eget svar, og fordelingen først, når underviseren viser den: ellers ville
+// de sidste stemme som de første.
+const afstemning = req =>
+  medSession(req, async ({ session }) => {
+    const runde = await lager.hentAfstemning(session.holdId);
+    if (!runde) return json({ runde: null });
+    const mit = await lager.hentStemme(session.holdId, runde.runde, session.studId);
+    return json({
+      runde: runde.runde,
+      spoergsmaal: runde.spoergsmaal,
+      fase: runde.fase,
+      mitSvar: mit?.valg ?? null,
+      fordeling: runde.fase === "vis" ? await lager.taelStemmer(session.holdId, runde) : null,
+    });
+  });
+
+const stem = req =>
+  medSession(req, async ({ session }) => {
+    const b = await krop(req);
+    const runde = await lager.hentAfstemning(session.holdId);
+    if (!runde || runde.runde !== b?.runde) return fejl("Afstemningen er slut.", 409);
+    if (runde.fase !== "stem") return fejl("Svarene er allerede vist.", 409);
+    const antal = findSpoergsmaal(runde.spoergsmaal).valg.length;
+    if (!Number.isInteger(b.valg) || b.valg < 0 || b.valg >= antal) return fejl("Vælg et af svarene.");
+    await lager.gemStemme(session.holdId, runde.runde, session.studId, b.valg);
+    return json({ mitSvar: b.valg });
+  });
+
 export default ruter({
   "POST /api/login": login,
   "POST /api/logud": logud,
@@ -244,6 +276,8 @@ export default ruter({
   "POST /api/konklusion": konklusion,
   "POST /api/nyt-saet": nytSaet,
   "POST /api/haendelse": haendelse,
+  "GET /api/afstemning": afstemning,
+  "POST /api/stem": stem,
 });
 
 export const config = { path: "/api/*" };

@@ -1,7 +1,7 @@
 /*
   Uddybende forklaringer til fanen Nøgletal – én pr. nøgletal, nøglet på id.
 
-  Formlerne og de korte definitioner står i NOEGLETAL i App.jsx og følger
+  Formlerne og de korte definitioner står i NOEGLETAL i data.js og følger
   lærebogens Bilag 2. Her står det, der skal hjælpe den studerende med at
   FORSTÅ tallet: hvad det måler i almindelige ord, hvad et højt og et lavt tal
   betyder, hvorfor nogen interesserer sig for det, og hvor man typisk tager fejl.

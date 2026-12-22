@@ -1,4 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
+import { CASES } from "./data.js";
+import { hent } from "./gem.js";
+import { poster } from "../netlify/functions/lib/regnskab.mjs";
 
 /*
   DuPont-pyramiden – interaktiv.
@@ -11,7 +14,7 @@ import React, { useState, useRef, useEffect } from "react";
   "rødder". Den studerende trækker i bunden og ser ændringen flyde op: kasserne
   på vejen lyser kort op, og nøgletallene viser ændringen fra udgangspunktet.
 
-  Udgangstallene er opdigtede og hører ikke til nogen af opgavens cases.
+  Den åbner på opdigtede øvetal og kan skiftes til en af casenes 2025-tal.
 */
 
 // Udgangspunkt i 1.000 kr. Bruttomargin 40 %, overskudsgrad 7,5 %,
@@ -83,6 +86,23 @@ const VEJ = {
   LK: ["likv", "omsa", "gnsa", "aoh", "ag"],
 };
 
+// Casens 2025-tal i pyramiden. Aktiverne er gennemsnit af primo og ultimo, som
+// i nøgletallene. Rammer gennemsnittet af balancens poster ikke den oplyste
+// gennemsnitlige balancesum, kan casen ikke vises uden at vise et forkert tal.
+function fraCase(c) {
+  const a = poster(c.regnskab, 0), b = poster(c.regnskab, 1);
+  const g = k => (a[k] + b[k]) / 2;
+  return { O: b.O, VF: b.VF, KAP: b.KAP, A1: g("ANL"), LG: g("LG"), DB: g("DB"), LK: g("LK"), G: b.GFK, r: (b.NF / b.GFK) * 100 };
+}
+export const kanVises = c => {
+  if (!c?.regnskab || c.gruppe) return false;
+  const v = fraCase(c);
+  return Math.abs(v.A1 + v.LG + v.DB + v.LK - poster(c.regnskab, 1).GA) < 1;
+};
+// En rund skala, der giver plads til at gange udgangspunktet med 2,5.
+const loft = x => { const m = Math.max(100, x * 2.5), e = 10 ** Math.floor(Math.log10(m)); return Math.ceil(m / e) * e; };
+const skridt = x => { const e = 10 ** Math.floor(Math.log10(loft(x))); return e / 100; };
+
 function beregn({ O, VF, KAP, A1, LG, DB, LK, G, r }) {
   const BR = O - VF;
   const R = BR - KAP;
@@ -104,16 +124,20 @@ const pct = x => f1(x) + " %";
 
 function Aendring({ nu, foer, enhed, dec = 1 }) {
   const d = nu - foer;
-  if (Math.abs(d) < (dec === 1 ? 0.05 : 0.005)) return <span className="pd-delta nul">som udgangspunktet</span>;
+  if (Math.abs(d) < (dec === 1 ? 0.05 : 0.005)) return <span className="pd-delta nul"></span>;
   const tal = dec === 1 ? f1(Math.abs(d)) : f2(Math.abs(d));
-  return <span className={"pd-delta " + (d > 0 ? "op" : "ned")}>{d > 0 ? "▲" : "▼"} {tal}{enhed} fra udgangspunktet</span>;
+  return <span className={"pd-delta " + (d > 0 ? "op" : "ned")}>{d > 0 ? "+" : "−"}{tal}{enhed} fra start</span>;
 }
+
+// Rækkefølgen, når pyramiden foldes ud lodret på en telefon: venstre gren og
+// derefter højre, så hver skyder står lige under det, den påvirker.
+const ORDEN = ["ag", "og", "aoh", "oms", "res", "brutto", "vf", "kap", "gnsa", "anl", "omsa", "varer", "tilg", "likv", "oms5"];
 
 function Kasse({ id, titel, vaerdi, type, lyser, children }) {
   const k = KASSER[id];
   return (
-    <div className={`pd-kasse pd-${type}${lyser ? " lyser" : ""}`}
-      style={{ left: k.x - BW / 2, top: RAEKKE[k.n], width: BW, height: HOEJDE[k.n] }}>
+    <div className={`pd-kasse pd-${type} pd-n${k.n} pd-id-${id}${lyser ? " lyser" : ""}`}
+      style={{ left: k.x - BW / 2, top: RAEKKE[k.n], width: BW, height: HOEJDE[k.n], order: ORDEN.indexOf(id) }}>
       <div className="titel">{titel}</div>
       {vaerdi !== undefined && <div className="vaerdi">{vaerdi}</div>}
       {children}
@@ -130,7 +154,7 @@ function Skyder({ k, label, v, saet, min, max, step }) {
 
 /* ---------------- Pyramiden fortsætter: EKF ---------------- */
 
-function EkfSektion({ v, c, saet }) {
+function EkfSektion({ v, c, saet, start }) {
   const ok = c.E > 0;
   const rm = c.AG - v.r;
   const renter = (v.G * v.r) / 100;
@@ -140,7 +164,6 @@ function EkfSektion({ v, c, saet }) {
 
   return (
     <section className="pd-ekf">
-      <p className="ra-eyebrow" style={{ margin: "0 0 6px" }}>Pyramiden fortsætter</p>
       <h3>Fra afkastningsgrad til egenkapitalens forrentning</h3>
       <p className="pd-tekst">
         Afkastningsgraden ser på al kapital i virksomheden – den er driftens afkast. Ejerne interesserer sig for
@@ -174,11 +197,11 @@ function EkfSektion({ v, c, saet }) {
       <div className="pd-ekf-skydere">
         <label>
           <span>Gns. gæld (fremmedkapital) <b>{kr(v.G)}</b></span>
-          <input type="range" min={0} max={60000} step={1000} value={v.G} onChange={e => saet("G", Number(e.target.value))} />
+          <input type="range" min={0} max={loft(start.G)} step="any" value={v.G} onChange={e => saet("G", Number(e.target.value))} />
         </label>
         <label>
           <span>Lånerente <b>{pct(v.r)}</b></span>
-          <input type="range" min={0} max={15} step={0.5} value={v.r} onChange={e => saet("r", Number(e.target.value))} />
+          <input type="range" min={0} max={15} step={0.1} value={v.r} onChange={e => saet("r", Number(e.target.value))} />
         </label>
       </div>
 
@@ -291,8 +314,14 @@ function EkfSektion({ v, c, saet }) {
   );
 }
 
-export default function DuPontView() {
+export default function DuPontView({ bruger }) {
+  const [caseId, setCaseId] = useState("oeve");
+  const ai = hent(bruger, "udkast").aiCase;
+  const cases = [...CASES, ...(ai ? [ai] : [])].filter(kanVises);
+  const valgt = cases.find(c => c.id === caseId);
+  const start = valgt ? fraCase(valgt) : DEF;
   const [v, setV] = useState(DEF);
+  function skift(id) { const c = cases.find(x => x.id === id); setCaseId(id); setV(c ? fraCase(c) : DEF); setLyser([]); }
   const [lyser, setLyser] = useState([]);
   const timer = useRef(null);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -307,13 +336,14 @@ export default function DuPontView() {
   };
 
   const c = beregn(v);
-  const c0 = beregn(DEF);
+  const c0 = beregn(start);
   const L = id => lyser.includes(id);
-  const sk = (k, min, max, step, label) => <Skyder k={k} label={label} v={v} saet={saet} min={min} max={max} step={step} />;
+  const sk = (k, label) => <Skyder k={k} label={label} v={v} saet={saet} min={k === "O" ? loft(start.O) / 20 : 0} max={loft(start[k])} step={skridt(start[k])} />;
 
   return (
     <div className="ra-fade pd">
       <PyramideStil />
+      <h2 className="ra-h2">DuPont-pyramiden</h2>
       <p className="ra-lead" style={{ marginTop: 0, marginBottom: 14 }}>
         DuPont-pyramiden viser, at <b>rentabiliteten har to drivkræfter</b>: hvor meget
         virksomheden tjener pr. omsætningskrone (overskudsgrad), og hvor effektivt den
@@ -321,11 +351,16 @@ export default function DuPontView() {
         de poster fra regnskabet, som bestemmer dem.
       </p>
 
+      <div className="ra-chips" role="group" aria-label="Vælg tal">
+        <button aria-pressed={!valgt} className={"ra-chip" + (!valgt ? " active" : "")} onClick={() => skift("oeve")}>Øvetal</button>
+        {cases.map(x => <button key={x.id} aria-pressed={x === valgt} className={"ra-chip" + (x === valgt ? " active" : "")} onClick={() => skift(x.id)}>{x.navn} 2025</button>)}
+      </div>
+
       <div className="pd-forklaring">
         <span><i className="nt" /> Nøgletal</span>
         <span><i className="bl" /> Beregnes af kasserne under</span>
         <span><i className="sk" /> Træk i skyderen</span>
-        <span className="pd-lille">Beløb i 1.000 kr. · opdigtede tal</span>
+        <span className="pd-lille">{valgt ? "Beløb i 1.000 kr." : "Beløb i 1.000 kr., opdigtede tal"}</span>
       </div>
 
       <div className="pd-ramme">
@@ -361,25 +396,24 @@ export default function DuPontView() {
           </Kasse>
 
           <Kasse id="res" type="bl" titel="Resultat af primær drift" vaerdi={kr(c.R)} lyser={L("res")} />
-          <Kasse id="oms" type="sk" titel="Omsætning" vaerdi={kr(v.O)} lyser={L("oms")}>{sk("O", 10000, 100000, 1000, "Omsætning")}</Kasse>
+          <Kasse id="oms" type="sk" titel="Omsætning" vaerdi={kr(v.O)} lyser={L("oms")}>{sk("O", "Omsætning")}</Kasse>
           <Kasse id="gnsa" type="bl" titel="Gns. aktiver" vaerdi={kr(c.A)} lyser={L("gnsa")} />
 
           <Kasse id="brutto" type="bl" titel="Bruttoresultat" vaerdi={kr(c.BR)} lyser={L("brutto")} />
-          <Kasse id="kap" type="sk" titel={"Kapacitets\u00ADomkostninger"} vaerdi={kr(v.KAP)} lyser={L("kap")}>{sk("KAP", 0, 40000, 500, "Kapacitetsomkostninger")}</Kasse>
-          <Kasse id="anl" type="sk" titel={"Gns. anlægs\u00ADaktiver"} vaerdi={kr(v.A1)} lyser={L("anl")}>{sk("A1", 0, 60000, 1000, "Gennemsnitlige anlægsaktiver")}</Kasse>
+          <Kasse id="kap" type="sk" titel={"Kapacitets\u00ADomkostninger"} vaerdi={kr(v.KAP)} lyser={L("kap")}>{sk("KAP", "Kapacitetsomkostninger")}</Kasse>
+          <Kasse id="anl" type="sk" titel={"Gns. anlægs\u00ADaktiver"} vaerdi={kr(v.A1)} lyser={L("anl")}>{sk("A1", "Gennemsnitlige anlægsaktiver")}</Kasse>
           <Kasse id="omsa" type="bl" titel={"Gns. omsætnings\u00ADaktiver"} vaerdi={kr(c.A2)} lyser={L("omsa")} />
 
           <Kasse id="oms5" type="bl" titel="Omsætning" vaerdi={kr(v.O)} lyser={L("oms5")}><span className="pd-note">samme som ovenfor</span></Kasse>
-          <Kasse id="vf" type="sk" titel="Vareforbrug" vaerdi={kr(v.VF)} lyser={L("vf")}>{sk("VF", 0, 80000, 500, "Vareforbrug")}</Kasse>
-          <Kasse id="varer" type="sk" titel={"Gns. vare\u00ADbeholdninger"} vaerdi={kr(v.LG)} lyser={L("varer")}>{sk("LG", 0, 40000, 500, "Gennemsnitlige varebeholdninger")}</Kasse>
-          <Kasse id="tilg" type="sk" titel={"Gns. tilgode\u00ADhavender"} vaerdi={kr(v.DB)} lyser={L("tilg")}>{sk("DB", 0, 40000, 500, "Gennemsnitlige tilgodehavender")}</Kasse>
-          <Kasse id="likv" type="sk" titel="Gns. likvid beholdning" vaerdi={kr(v.LK)} lyser={L("likv")}>{sk("LK", 0, 20000, 500, "Gennemsnitlig likvid beholdning")}</Kasse>
+          <Kasse id="vf" type="sk" titel="Vareforbrug" vaerdi={kr(v.VF)} lyser={L("vf")}>{sk("VF", "Vareforbrug")}</Kasse>
+          <Kasse id="varer" type="sk" titel={"Gns. vare\u00ADbeholdninger"} vaerdi={kr(v.LG)} lyser={L("varer")}>{sk("LG", "Gennemsnitlige varebeholdninger")}</Kasse>
+          <Kasse id="tilg" type="sk" titel={"Gns. tilgode\u00ADhavender"} vaerdi={kr(v.DB)} lyser={L("tilg")}>{sk("DB", "Gennemsnitlige tilgodehavender")}</Kasse>
+          <Kasse id="likv" type="sk" titel="Gns. likvid beholdning" vaerdi={kr(v.LK)} lyser={L("likv")}>{sk("LK", "Gennemsnitlig likvid beholdning")}</Kasse>
         </div>
       </div>
-      <p className="pd-rul">Stryg sidelæns for at se hele pyramiden.</p>
 
       <div className="pd-knapper">
-        <button className="ra-btn sec sm" onClick={() => setV(DEF)}>Nulstil til udgangspunktet</button>
+        <button className="ra-btn sec sm" onClick={() => setV(start)}>Nulstil til udgangspunktet</button>
       </div>
 
       <div className="ra-callout">
@@ -391,7 +425,7 @@ export default function DuPontView() {
         øge den likvide beholdning: afkastningsgraden falder, selvom driften er uændret.
       </div>
 
-      <EkfSektion v={v} c={c} saet={saet} />
+      <EkfSektion v={v} c={c} saet={saet} start={start} />
 
       <div style={{ marginTop: 16, fontSize: 12, color: "var(--slate)", fontStyle: "italic" }}>
         Simuleringen bruger den sammenhæng før skat, der ligger til grund for DuPont-modellen, og illustrerer mekanikken.
@@ -426,7 +460,7 @@ const PyramideStil = () => (
     .pd-linjer line { stroke: #2F4FB0; stroke-width: 2.5; stroke-linecap: square; }
     .pd-op { position: absolute; transform: translate(-50%, -50%); font-family: 'Fraunces', serif; font-size: 24px; font-weight: 800; color: #2F4FB0; line-height: 1; }
     .pd-kasse { position: absolute; box-sizing: border-box; border-radius: 6px; padding: 7px 8px 6px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; transition: box-shadow .25s, transform .25s, background .25s; }
-    .pd-kasse .titel { max-width: 100%; overflow-wrap: break-word; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; line-height: 1.2; }
+    .pd-kasse .titel { max-width: 100%; overflow-wrap: break-word; font-size: 12px; font-weight: 800; line-height: 1.2; }
     .pd-kasse .vaerdi { font-family: 'Spline Sans Mono', monospace; font-size: 15px; font-weight: 500; }
     .pd-kasse input[type=range] { width: 100%; margin: 3px 0 0; accent-color: var(--burgundy); height: 18px; cursor: pointer; }
     .pd-bl { background: #fff; border: 2px solid #7A9A7E; color: #2E3F33; }
@@ -436,20 +470,28 @@ const PyramideStil = () => (
     .pd-top { background: var(--navy); border: 2px solid var(--navy); color: var(--cream); }
     .pd-top .vaerdi { font-family: 'Fraunces', serif; font-size: 24px; font-weight: 800; }
     .pd-kasse.lyser { box-shadow: 0 0 0 3px #E8C872, 0 6px 16px rgba(28,43,58,.18); transform: translateY(-2px); }
-    .pd-delta { font-size: 10.5px; font-weight: 600; line-height: 1.2; }
+    .pd-delta { font-size: 12px; font-weight: 600; line-height: 1.2; }
     .pd-delta.op { color: var(--ok); } .pd-delta.ned { color: var(--err); } .pd-delta.nul { opacity: .6; }
     .pd-top .pd-delta.op { color: #B9E08F; } .pd-top .pd-delta.ned { color: #F4B09A; } .pd-top .pd-delta.nul { color: var(--cream); }
-    .pd-note { font-size: 10.5px; color: var(--slate); font-style: italic; }
-    .pd-rul { display: none; font-size: 12px; color: var(--slate); font-style: italic; margin: 6px 0 0; }
-    @media (max-width: 960px) { .pd-rul { display: block; } }
+    .pd-note { font-size: 12px; color: var(--slate); font-style: italic; }
+    @media (max-width: 990px) {
+      .pd-ramme { padding: 12px; overflow: visible; }
+      .pd-kanvas { width: auto !important; height: auto !important; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .pd-linjer, .pd-op, .pd-id-oms5 { display: none !important; }
+      .pd-kasse { position: static; width: auto !important; height: auto !important; min-height: 74px; padding: 10px; }
+      .pd-kasse input[type=range] { height: 34px; }
+      .pd-id-ag { grid-column: 1 / -1; position: sticky; top: 92px; z-index: 3; box-shadow: 0 6px 14px rgba(28,43,58,.25); }
+      .pd-id-oms, .pd-id-res, .pd-id-gnsa { grid-column: 1 / -1; }
+      .pd-id-likv { grid-column: 1 / -1; }
+    }
     .pd-knapper { margin: 12px 0 4px; }
 
-    .pd-ekf { margin-top: 26px; background: #fff; border: 1.5px solid var(--line); border-top: 3px solid var(--burgundy); border-radius: 12px; padding: 20px; }
+    .pd-ekf { margin-top: 26px; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 20px; }
     .pd-ekf h3 { font-family: 'Fraunces', serif; font-size: 22px; margin: 0 0 6px; color: var(--navy); }
     .pd-tekst { font-size: 14px; color: var(--slate); line-height: 1.55; margin: 0 0 14px; }
     .pd-ligning { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
     .pd-led { border-radius: 8px; padding: 7px 12px; text-align: center; min-width: 92px; }
-    .pd-led span { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+    .pd-led span { display: block; font-size: 12px; font-weight: 800; }
     .pd-led b { font-family: 'Fraunces', serif; font-size: 19px; }
     .pd-led.top { background: var(--navy); color: var(--cream); }
     .pd-led.nt { border: 2px solid var(--navy); color: var(--navy); }
@@ -462,12 +504,12 @@ const PyramideStil = () => (
     .pd-ekf-skydere label b { font-family: 'Spline Sans Mono', monospace; color: var(--burgundy); margin-left: 6px; }
     .pd-ekf-skydere input[type=range] { accent-color: var(--burgundy); }
     .pd-gruppe { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-    .pd-gruppe small { font-size: 11px; color: var(--slate); font-weight: 600; text-align: center; }
+    .pd-gruppe small { font-size: 12.5px; color: var(--slate); font-weight: 600; text-align: center; }
     .pd-gruppe.bue { border-bottom: 2px solid #2F4FB0; padding: 0 4px 4px; border-radius: 0 0 10px 10px; }
     .pd-gruppe.bue small { color: #2F4FB0; }
     .pd-raekke { display: flex; align-items: center; gap: 6px; }
     .pd-bidrag { font-size: 14px; color: var(--ink); margin: 12px 0 0; }
-    .pd-h4 { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--slate); margin: 24px 0 10px; font-weight: 700; }
+    .pd-h4 { font-size: 12px; color: var(--slate); margin: 24px 0 10px; font-weight: 700; }
     .pd-led3 { display: grid; gap: 12px; grid-template-columns: 1fr; }
     @media (min-width: 760px) { .pd-led3 { grid-template-columns: repeat(3, 1fr); } }
     .pd-led3 > div { border: 1.5px solid var(--line); border-radius: 10px; padding: 14px 16px; background: #FDFCFA; }
@@ -479,7 +521,7 @@ const PyramideStil = () => (
     .pd-regn > div:first-child { border-top: none; }
     .pd-regn span { font-size: 14px; color: var(--ink); }
     .pd-regn b { font-family: 'Spline Sans Mono', monospace; font-size: 14px; text-align: right; color: var(--navy); }
-    .pd-regn small { grid-column: 1 / -1; font-size: 11.5px; color: var(--slate); font-family: 'Spline Sans Mono', monospace; }
+    .pd-regn small { grid-column: 1 / -1; font-size: 12.5px; color: var(--slate); font-family: 'Spline Sans Mono', monospace; }
     .pd-regn .sum { background: var(--neutral); }
     .pd-regn .res { background: var(--navy); } .pd-regn .res span, .pd-regn .res b { color: var(--cream); } .pd-regn .res small { color: rgba(247,244,238,.75); }
     .pd-brug { display: grid; gap: 12px; grid-template-columns: 1fr; }

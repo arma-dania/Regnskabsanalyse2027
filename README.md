@@ -1,9 +1,9 @@
-# Regnskabsanalyse – undervisningsværktøj
+# Regnskabsanalyse 2027 – undervisningsværktøj
 
 Interaktivt værktøj til regnskabsanalyse for Markedsføringsøkonom (AK),
 Forløb 3 "Værdiskabelse i praksis". De studerende logger ind med en personlig
-kode, analyserer tre faste cases (eller et AI-genereret sæt) og skriver sig op
-ad **formuleringstrappen**. Underviseren følger aktivitet, niveau og de
+kode, analyserer tre faste cases, gruppecasen Done by Deer eller et sæt lavet med
+AI, og skriver sig op ad **formuleringstrappen**. Underviseren følger aktivitet, niveau og de
 udfordringer, der går igen – men ikke de studerendes tekster.
 
 ## Formuleringstrappen
@@ -34,6 +34,40 @@ opgavens cases, så analysen ikke bliver foræret.
 Trinnene, deres hjælpetekster og kravene til hvert niveau står ét sted:
 `netlify/functions/lib/trappe.mjs`. Både prompterne til Claude og
 brugerfladen læser derfra.
+
+## Fanerne
+
+| Fane | Hvad de studerende gør |
+| --- | --- |
+| Start | Ser vejen gennem værktøjet, og hvor langt de er med hver virksomhed |
+| Formuleringstrappen | Lærer ét trin ad gangen, med en øvelse til hvert trin |
+| Nøgletal | Slår de 28 nøgletal op |
+| DuPont | Trækker i pyramiden, med øvetal eller med casenes egne tal |
+| Øv dig | *Broen*, *Stresstest*, *Pengenes rejse* og *Gearingsvippen*: gæt først, se hvad der sker, forklar selv. *Ledelsesrummet*: træf tre beslutninger, og begrund dem med tal. *Find fejlen*: find, navngiv og ret den svage sætning |
+| Analyseopgave | Skriver analysen med tallene ved siden af, vurderer sig selv og får feedback. Har også et ESG-spor og, i gruppecasen, gruppearbejde |
+| Stem | Svarer på det spørgsmål, underviseren har åbnet på storskærmen |
+
+Den vejledende besvarelse åbner først, når den studerende har fået feedback på
+sit eget forsøg. Udviklingen i tallene vises først, når trin 1 er skrevet.
+
+**Storskærm.** På holdets side hos underviseren åbner knappen *Storskærm* en
+afstemning. Klassen gætter på egne skærme, I ser fordelingen og kører derefter
+simuleringen. Kun antal svar vises, aldrig hvem der svarede hvad.
+
+**Gruppearbejde.** Tekster gemmes ikke på serveren. Hver studerende kopierer
+sine afsnit som en kode, sender den til gruppen, og de andre sætter den ind.
+
+### Gruppecasen Done by Deer
+
+Tallene for 2023–2025 står i `src/done-by-deer.js` i 1.000 kr. De er hentet fra
+proff.dk og er ikke holdt op mod selve årsrapporterne. Selskabet oplyser ikke
+omsætning, så overskudsgrad og omsætningshastigheder er regnet på
+bruttofortjenesten. Der er fire områder, fordi aktien ikke er børsnoteret, og
+kun *Broen* og *Gearingsvippen* kan bruges med casen. Ledelsesberetningen er
+ikke lagt ind; de studerende henvises til CVR.
+
+Skal gruppecasen skiftes, så ret `src/done-by-deer.js` og spørgsmålet
+`broen-dbd` i `netlify/functions/lib/afstemninger.mjs`.
 
 ## Sådan bruges det
 
@@ -87,7 +121,8 @@ der mangler, så tilføj en linje – den er med ved næste feedback.
 **Gemmes** (i Netlify Blobs): holdets navn; den studerendes navn og kode; for
 hvert område det seneste og det bedste trinniveau, antal forsøg og højst to
 temamærkater; en log over handlinger (login, feedback, vejledende besvarelse,
-fanebesøg, hentet rapport) med tidspunkt.
+fanebesøg, øvelser, hentet rapport) med tidspunkt; og svar på en afstemning,
+indtil underviseren afslutter den.
 
 **Gemmes ikke:** det, de studerende skriver. Teksten sendes til Claude for at
 få feedback og forsvinder derefter. Det står også på login-siden, så de
@@ -185,7 +220,14 @@ Netlify-konto eller deploy. Underviserkoden lokalt er `kun-lokal-proeve-arne`
 
 | Fil | Indhold |
 | --- | --- |
-| `src/App.jsx` | Værktøjet til de studerende: nøgletal og analyseopgaven |
+| `src/App.jsx` | Login, faner og ramme for de studerendes side |
+| `src/data.js` | Nøgletal, analyseområder, cases og tips |
+| `src/done-by-deer.js` | Gruppecasens tal |
+| `src/Analyse.jsx` | Analyseopgaven, med `Tabel.jsx`, `Gruppe.jsx`, `Esg.jsx` og `rapport.js` |
+| `src/Simuleringer.jsx`, `src/simulering.js` | Simuleringerne og regnestykkerne bag |
+| `src/FindFejlen.jsx` | Øvelsen *Find fejlen* |
+| `src/Storskaerm.jsx`, `src/Stem.jsx` | Afstemningen for underviser og studerende |
+| `src/stil.jsx` | Farver, skrifter og layout |
 | `src/DuPont.jsx` | Fanen *DuPont*: pyramiden i fem niveauer og gearingsformlen |
 | `src/Trappen.jsx` | Fanen *Formuleringstrappen*: trinnene forklaret med sætningsstartere, svage/stærke formuleringer, et gennemgået eksempel og en øvelse. Generel – bruger ingen af opgavens cases |
 | `src/underviser.jsx` | Underviserens overblik |
@@ -193,6 +235,8 @@ Netlify-konto eller deploy. Underviserkoden lokalt er `kun-lokal-proeve-arne`
 | `netlify/functions/api.mjs` | De studerendes API |
 | `netlify/functions/admin.mjs` | Underviserens API |
 | `netlify/functions/lib/trappe.mjs` | **Trappen, temaerne og prompterne** |
+| `netlify/functions/lib/regnskab.mjs` | Beregner alle nøgletal ud fra regnskabet, også for AI-sæt |
+| `netlify/functions/lib/afstemninger.mjs` | Spørgsmålene til storskærmen |
 | `netlify/functions/lib/overblik.mjs` | Sammentællingen til overblikket |
 | `netlify/functions/lib/claude.mjs` | Kaldet til Claude: model, effort, fejl |
 | `netlify/functions/lib/lager.mjs` | Lagring i Netlify Blobs |
