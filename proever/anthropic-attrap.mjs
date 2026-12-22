@@ -11,15 +11,21 @@ class AuthenticationError extends APIError {}
 class RateLimitError extends APIError {}
 class APIConnectionTimeoutError extends APIError {}
 
+export const aiSvar = {
+  navn: "Prøve Handel ApS", branche: "Grossist", beskrivelse: "En prøve.",
+  forretningsmodel: "Køber stort ind og sælger videre på kredit.",
+  ledelsesberetning: "Et godt år.",
+  regnskab: {
+    omsaetning: [48000, 54000], vareforbrug: [33600, 38900], kapacitetsomkostninger: [10800, 11600], renter: [420, 510],
+    immaterielle: [600, 500], materielle: [5400, 5900], varelager: [6200, 8100], debitorer: [6900, 8600], likvider: [900, 400],
+    egenkapital: [8200, 9700], langfristet: [3000, 2700], leverandoergaeld: [4100, 5300], pengestroem: [2900, 900], kurs: [310, 325],
+    antal_aktier: 50000, aktiver_2023: 18800, egenkapital_2023: 6900, varelager_2023: 5900,
+  },
+};
+
 function svarPaa(prompt) {
   if (prompt.includes("Opfind en realistisk")) {
-    const omr = ["rentabilitet", "indtjeningsevne", "kapital", "soliditet", "boers"];
-    return JSON.stringify({
-      navn: "Prøve Handel ApS", branche: "Grossist", beskrivelse: "En prøve.",
-      forretningsmodel: "Køber stort ind og sælger videre på kredit.",
-      ledelsesberetning: "Et godt år.",
-      analyse: Object.fromEntries(omr.map(o => [o, [{ n: "Nøgletal", a: "1", b: "2", udv: "↑" }]])),
-    });
+    return JSON.stringify(aiSvar);
   }
   if (prompt.includes("SAMLEDE KONKLUSION"))
     return "Hænger det sammen på tværs: delvist – to områder står alene.\nTrin 4 – Forretningsmodellen: delvist – modellen nævnes, men anbefalingen mangler.\nNæste skridt: slut med en anbefaling.\n\n---VURDERING---\n{\"t4\":\"delvist\",\"paatvaers\":\"delvist\",\"temaer\":[\"forretningsmodel-ubrugt\"]}";
@@ -30,7 +36,7 @@ function svarPaa(prompt) {
   // feedbacken stadig kommer frem.
   if (prompt.includes("UDEN-MARKOER")) return "Trin 1 – Konstatering: nået – fint.";
   const niveau = prompt.includes("GODT-SVAR") ? "naaet" : "delvist";
-  return `Trin 1 – Konstatering: nået – tallene er med.\nTrin 2 – Forklaring: ${niveau} – årsagen er antydet.\nTrin 3 – Vurdering: mangler – ingen målestok.\nNæste skridt: nævn markedsrenten.\n\n---VURDERING---\n{"t1":"naaet","t2":"${niveau}","t3":"${niveau === "naaet" ? "naaet" : "mangler"}","temaer":["ingen-maalestok"]}`;
+  return `Trin 1 – Konstatering: nået – tallene er med.\nTrin 2 – Forklaring: ${niveau} – årsagen er antydet.\nTrin 3 – Vurdering: mangler – ingen målestok.\nSpørgsmål til dig: Hvad koster virksomhedens lån?\nNæste skridt: nævn markedsrenten.\n\n---VURDERING---\n{"t1":"naaet","t2":"${niveau}","t3":"${niveau === "naaet" ? "naaet" : "mangler"}","temaer":["ingen-maalestok"]}`;
 }
 
 export default class Anthropic {

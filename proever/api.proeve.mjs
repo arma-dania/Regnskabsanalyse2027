@@ -174,6 +174,51 @@ test("et nyt AI-sæt har en forretningsmodel", async () => {
   assert.equal(r.data.saet.id, "ai");
   assert.ok(r.data.saet.forretningsmodel.length > 0);
   assert.equal(Object.keys(r.data.saet.analyse).length, 5);
+  assert.ok(r.data.saet.regnskab.resultat.length > 5, "regnskabet følger med");
+});
+
+test("Done by Deer er en gyldig case, og forbeholdet sendes med", async () => {
+  const bo = browser("10.0.1.8");
+  await bo("POST", "/api/login", { kode: studerende.bo.kode });
+  const r = await bo("POST", "/api/feedback", {
+    ...CASE, caseId: "dbd", note: "Omsætningen er ikke oplyst.", omr: "rentabilitet",
+    trin: { t1: "UDEN-MARKOER afkastningsgraden steg fra 6,8 % til 16,0 % i 2025." },
+  });
+  assert.equal(r.status, 200);
+  assert.ok(claude.sidstePrompt.includes("Omsætningen er ikke oplyst."));
+});
+
+test("klassen stemmer, og fordelingen vises først, når underviseren viser den", async () => {
+  const [bo, cecilie] = [browser("10.0.4.1"), browser("10.0.4.2")];
+  await bo("POST", "/api/login", { kode: studerende.bo.kode });
+  await cecilie("POST", "/api/login", { kode: studerende.cecilie.kode });
+  const sti = `/admin-api/hold/${hold.id}/afstemning`;
+
+  assert.equal((await bo("GET", "/api/afstemning")).data.runde, null);
+  assert.equal((await arne("POST", sti, { spoergsmaal: "findes-ikke" })).status, 400);
+  assert.equal((await helle("POST", sti, { spoergsmaal: "stress-mellem" })).status, 404, "kun holdets egen underviser");
+
+  const { runde } = (await arne("POST", sti, { spoergsmaal: "stress-mellem" })).data;
+  assert.equal((await bo("POST", "/api/stem", { runde, valg: 9 })).status, 400);
+  assert.equal((await bo("POST", "/api/stem", { runde, valg: 0 })).status, 200);
+  assert.equal((await bo("POST", "/api/stem", { runde, valg: 2 })).status, 200, "man må skifte mening");
+  await cecilie("POST", "/api/stem", { runde, valg: 1 });
+
+  const skaerm = (await arne("GET", sti)).data;
+  assert.equal(skaerm.antal, 2);
+  assert.equal(skaerm.fordeling, null);
+  assert.equal((await bo("GET", "/api/afstemning")).data.fordeling, null);
+
+  assert.deepEqual((await arne("POST", sti + "/vis")).data.fordeling, [0, 1, 1, 0]);
+  const efter = (await bo("GET", "/api/afstemning")).data;
+  assert.deepEqual([efter.fase, efter.mitSvar, efter.fordeling], ["vis", 2, [0, 1, 1, 0]]);
+  assert.equal((await bo("POST", "/api/stem", { runde, valg: 1 })).status, 409, "for sent");
+
+  const ny = (await arne("POST", sti, { spoergsmaal: "broen-dbd" })).data;
+  assert.equal(ny.antal, 0, "en ny runde begynder forfra");
+  assert.equal((await bo("POST", "/api/stem", { runde, valg: 1 })).status, 409, "den gamle runde er lukket");
+  await bo("POST", "/api/stem", { runde: ny.runde, valg: 0 });
+  assert.ok(blobs._noegler().some(k => k.startsWith("stemme/")));
 });
 
 test("overblikket viser niveau pr. person og kun temaer, der går igen", async () => {

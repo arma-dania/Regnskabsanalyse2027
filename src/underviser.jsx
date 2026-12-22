@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { api } from "./api.js";
+import Storskaerm from "./Storskaerm.jsx";
 import { TRIN, NIVEAUNAVN } from "../netlify/functions/lib/trappe.mjs";
 
 /*
@@ -130,6 +131,7 @@ function HoldSide({ holdId, tilbage, opdateret }) {
   const [sortering, setSortering] = useState("navn");
   const [sletNavn, setSletNavn] = useState("");
   const [visSlet, setVisSlet] = useState(false);
+  const [skaerm, setSkaerm] = useState(false);
   const tip = useTip();
 
   async function hent() {
@@ -175,6 +177,7 @@ function HoldSide({ holdId, tilbage, opdateret }) {
   }
 
   if (!d) return fejl ? <div className="ud-fejl">{fejl}</div> : <p className="ud-sub">Henter holdet…</p>;
+  if (skaerm) return <Storskaerm holdId={holdId} holdNavn={d.hold.navn} luk={() => { setSkaerm(false); hent(); }} />;
   const s = d.samlet;
   const flestFast = [...s.staaPaa].sort((a, b) => b.antal - a.antal)[0];
 
@@ -185,6 +188,7 @@ function HoldSide({ holdId, tilbage, opdateret }) {
       <div className="ud-holdtop">
         <h2>{d.hold.navn}</h2>
         <div className="ud-knapper">
+          <button className="ud-btn" onClick={() => setSkaerm(true)}>Storskærm</button>
           <button className="ud-btn sec" onClick={hent}>↻ Opdatér</button>
           <a className="ud-btn sec" href={`/admin-api/hold/${holdId}/eksport`}>Hent CSV</a>
           <button className="ud-btn sec" onClick={() => window.print()}>Udskriv kodeliste</button>
@@ -484,16 +488,16 @@ const Stil = () => (
     @media (min-width: 900px) { .ud-to { grid-template-columns: 3fr 2fr; } }
     .ud-to .ud-kort { margin-bottom: 0; }
     .ud-akt { display: flex; gap: 8px; height: 130px; }
-    .ud-akt-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; color: var(--muted); font-family: 'Spline Sans Mono', monospace; }
+    .ud-akt-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--muted); font-family: 'Spline Sans Mono', monospace; }
     .ud-akt-soejler { flex: 1; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--line); background: repeating-linear-gradient(to top, transparent 0 calc(50% - 1px), rgba(28,43,58,.06) calc(50% - 1px) 50%); }
     .ud-akt-soejler .kol { flex: 1; height: 100%; display: flex; align-items: flex-end; cursor: default; }
     .ud-akt-soejler .kol:hover .bar { background: var(--burgundy); }
     .ud-akt-soejler .bar { width: 100%; background: var(--navy); border-radius: 4px 4px 0 0; min-height: 0; }
-    .ud-akt-x { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin: 4px 0 0 22px; }
+    .ud-akt-x { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 4px 0 0 22px; }
     .ud-fatliste { list-style: none; margin: 0; padding: 0; max-height: 170px; overflow: auto; }
     .ud-fatliste li { display: flex; gap: 8px; align-items: baseline; font-size: 13.5px; padding: 5px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
     .ud-fatliste li span:last-child { color: var(--slate); }
-    .ud-grund { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; }
+    .ud-grund { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 4px; }
     .ud-grund.aldrig { background: var(--err-bg); color: var(--err); }
     .ud-grund.inaktiv { background: #FBF3DC; color: var(--gold); }
     .ud-grund.fast { background: var(--neutral); color: var(--navy); }
@@ -522,7 +526,7 @@ const Stil = () => (
     .ud-tabeltop h3 { margin: 0; }
     .ud-tabelwrap { overflow-x: auto; margin-top: 10px; }
     .ud-tabel { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    .ud-tabel th { text-align: left; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--slate); padding: 8px 8px; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
+    .ud-tabel th { text-align: left; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--slate); padding: 8px 8px; border-bottom: 1.5px solid var(--line); white-space: nowrap; }
     .ud-tabel td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
     .ud-tabel .num { text-align: right; font-family: 'Spline Sans Mono', monospace; }
     .ud-tabel .c { text-align: center; }
@@ -533,12 +537,12 @@ const Stil = () => (
     .ud-mini i { width: 7px; border-radius: 2px; background: #E3E8EE; }
     .ud-mini i.fuld { background: var(--navy); }
     .ud-mini i.halv { background: #8DA2B9; }
-    .ud-maerke { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
+    .ud-maerke { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
     .ud-maerke.naaet { background: var(--ok-bg); color: var(--ok); }
     .ud-maerke.delvist { background: #FBF3DC; color: var(--gold); }
     .ud-maerke.mangler { background: var(--err-bg); color: var(--err); }
     .ud-temacelle { min-width: 180px; }
-    .ud-temacelle span { display: inline-block; font-size: 11.5px; background: var(--neutral); border-radius: 4px; padding: 2px 6px; margin: 1px 3px 1px 0; }
+    .ud-temacelle span { display: inline-block; font-size: 12px; background: var(--neutral); border-radius: 4px; padding: 2px 6px; margin: 1px 3px 1px 0; }
     .ud-kode { font-family: 'Spline Sans Mono', monospace; letter-spacing: .04em; white-space: nowrap; }
     .ud-handlinger { white-space: nowrap; } .ud-handlinger .ud-link { margin-left: 10px; }
     .ud-nye { margin-top: 12px; font-size: 14px; background: var(--ok-bg); color: var(--ok); padding: 10px 14px; border-radius: 8px; }

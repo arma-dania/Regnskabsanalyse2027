@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { UDDYBNING } from "../src/noegletal-uddybning.js";
 
-const app = await readFile(path.join(import.meta.dirname, "../src/App.jsx"), "utf8");
+const app = await readFile(path.join(import.meta.dirname, "../src/data.js"), "utf8");
 const liste = app.slice(app.indexOf("const NOEGLETAL = ["), app.indexOf("];", app.indexOf("const NOEGLETAL = [")));
 const ider = [...liste.matchAll(/\{ id: "([a-z0-9-]+)"/g)].map(m => m[1]);
 

@@ -4,6 +4,7 @@ import { json, fejl, krop, klientIp, ruter } from "./lib/svar.mjs";
 import * as auth from "./lib/auth.mjs";
 import * as lager from "./lib/lager.mjs";
 import { OMRAADER, TEMAER, TEMANAVN, NIVEAUNAVN } from "./lib/trappe.mjs";
+import { findSpoergsmaal } from "./lib/afstemninger.mjs";
 import { studerendeBillede, holdBillede } from "./lib/overblik.mjs";
 
 const MAKS_FORSOEG = 8;
@@ -180,6 +181,36 @@ function aktivitetPrDag(haendelser, dage) {
   return ud;
 }
 
+/* ---------- Afstemning på storskærmen ---------- */
+// Mens der stemmes, får skærmen kun ANTALLET af svar. Fordelingen kommer
+// først, når underviseren viser den, så klassen ikke påvirker sig selv.
+async function rundeSvar(holdId, runde) {
+  if (!runde) return json({ runde: null });
+  const fordeling = await lager.taelStemmer(holdId, runde);
+  return json({ ...runde, antal: fordeling.reduce((a, b) => a + b, 0), fordeling: runde.fase === "vis" ? fordeling : null });
+}
+
+const hentAfstemning = (req, ctx) => medHold(req, ctx, async h => rundeSvar(h.id, await lager.hentAfstemning(h.id)));
+
+const startAfstemning = (req, ctx) =>
+  medHold(req, ctx, async h => {
+    const b = await krop(req);
+    if (!findSpoergsmaal(b?.spoergsmaal)) return fejl("Ukendt spørgsmål.");
+    return rundeSvar(h.id, await lager.startAfstemning(h.id, b.spoergsmaal));
+  });
+
+const visAfstemning = (req, ctx) =>
+  medHold(req, ctx, async h => {
+    const runde = await lager.visAfstemning(h.id);
+    return runde ? rundeSvar(h.id, runde) : fejl("Der er ingen afstemning i gang.", 404);
+  });
+
+const lukAfstemning = (req, ctx) =>
+  medHold(req, ctx, async h => {
+    await lager.sletAfstemning(h.id);
+    return json({ runde: null });
+  });
+
 /* ---------- Eksport ---------- */
 const csvFelt = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
@@ -223,6 +254,10 @@ export default ruter({
   "POST /admin-api/hold/:holdId/studerende": opretStuderende,
   "GET /admin-api/hold/:holdId/oversigt": oversigt,
   "GET /admin-api/hold/:holdId/eksport": eksport,
+  "GET /admin-api/hold/:holdId/afstemning": hentAfstemning,
+  "POST /admin-api/hold/:holdId/afstemning": startAfstemning,
+  "POST /admin-api/hold/:holdId/afstemning/vis": visAfstemning,
+  "DELETE /admin-api/hold/:holdId/afstemning": lukAfstemning,
   "POST /admin-api/hold/:holdId/studerende/:id/nykode": nyKode,
   "DELETE /admin-api/hold/:holdId/studerende/:id": sletStuderende,
 });

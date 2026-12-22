@@ -7,6 +7,8 @@
 //   kode/<kode>                                opslag fra adgangskode til studerende
 //   trin/<holdId>/<studId>/<case>__<omr>       seneste trinvurdering for ét område
 //   haendelse/<holdId>/<tid>-<studId>-<tilf>   én logget handling
+//   afstemning/<holdId>                        den runde, underviseren har sat i gang
+//   stemme/<holdId>/<runde>/<studId>           ét svar i den runde
 //   spaerre/<noegle>                           tæller til begrænsning af loginforsøg
 //
 // Bemærk, at de studerendes analysetekster IKKE står på listen. De sendes til
@@ -14,6 +16,7 @@
 // faste temamærkater gemmes, fordi det er dem, underviseren skal handle på.
 
 import { getStore } from "@netlify/blobs";
+import { findSpoergsmaal } from "./afstemninger.mjs";
 
 const store = () => getStore({ name: "regnskabsanalyse", consistency: "strong" });
 
@@ -58,6 +61,7 @@ export async function sletHold(holdId) {
     trin: await sletAlle(`trin/${holdId}/`),
     haendelser: await sletAlle(`haendelse/${holdId}/`),
   };
+  await sletAfstemning(holdId);
   await sletAlle(`studerende/${holdId}/`);
   await slet(`hold/${holdId}`);
   return antal;
@@ -141,8 +145,45 @@ export async function sletStuderendeHelt(s) {
   await sletAlle(`trin/${s.holdId}/${s.id}/`);
   const { blobs } = await store().list({ prefix: `haendelse/${s.holdId}/` });
   await Promise.all(blobs.filter(b => b.key.includes(`-${s.id}-`)).map(b => slet(b.key)));
+  const stemmer = await store().list({ prefix: `stemme/${s.holdId}/` });
+  await Promise.all(stemmer.blobs.filter(b => b.key.endsWith(`/${s.id}`)).map(b => slet(b.key)));
   await slet(`spaerre/ai/${s.id}`);
   await slet(`studerende/${s.holdId}/${s.id}`);
+}
+
+/* ---------- Afstemning i klassen ---------- */
+// Én runde ad gangen pr. hold. Hver stemme har sin egen nøgle, så hele klassen
+// kan stemme samtidig uden at overskrive hinanden. Når en ny runde begynder,
+// slettes de gamle stemmer: de er et øjebliksbillede og ikke en vurdering.
+export const hentAfstemning = holdId => laes(`afstemning/${holdId}`);
+
+export async function startAfstemning(holdId, spoergsmaal) {
+  const runde = { runde: nytId("runde"), spoergsmaal, fase: "stem", startet: new Date().toISOString() };
+  await sletAlle(`stemme/${holdId}/`);
+  await skriv(`afstemning/${holdId}`, runde);
+  return runde;
+}
+export async function visAfstemning(holdId) {
+  const runde = await hentAfstemning(holdId);
+  if (!runde) return null;
+  const ny = { ...runde, fase: "vis" };
+  await skriv(`afstemning/${holdId}`, ny);
+  return ny;
+}
+export async function sletAfstemning(holdId) {
+  await slet(`afstemning/${holdId}`);
+  await sletAlle(`stemme/${holdId}/`);
+}
+
+const stemmeNoegle = (holdId, runde, studId) => `stemme/${holdId}/${runde}/${studId}`;
+export const hentStemme = (holdId, runde, studId) => laes(stemmeNoegle(holdId, runde, studId));
+export const gemStemme = (holdId, runde, studId, valg) => skriv(stemmeNoegle(holdId, runde, studId), { valg });
+
+// Antal stemmer pr. svarmulighed. Aldrig hvem der svarede hvad.
+export async function taelStemmer(holdId, runde) {
+  const fordeling = findSpoergsmaal(runde.spoergsmaal).valg.map(() => 0);
+  for (const s of await laesAlle(`stemme/${holdId}/${runde.runde}/`)) if (s.valg in fordeling) fordeling[s.valg] += 1;
+  return fordeling;
 }
 
 /* ---------- Begrænsning af loginforsøg ---------- */
